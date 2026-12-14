@@ -5,7 +5,11 @@ Aplicación web para producir audio espacial 8D/16D a partir de pistas **ya sepa
 
 > AUDIOVERSE no separa canciones ni incluye modelos/APIs de separación de stems.
 
-## Ejecutar
+## Usar en línea
+
+**https://jheremyco.github.io/audioverse/** — se publica automáticamente (GitHub Actions → GitHub Pages) con cada cambio en `main`.
+
+## Ejecutar en local
 
 ```bash
 npm install
