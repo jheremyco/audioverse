@@ -23,6 +23,7 @@ Pruebas en navegador real (Chromium + Playwright, con `npm run build && npx vite
 ```bash
 node tests/e2e/acceptance.mjs <carpeta-con-audio> <carpeta-salida>   # prueba de aceptación §21
 node tests/e2e/export-formats.mjs <carpeta-con-audio> <carpeta-salida>
+node tests/e2e/editing.mjs desktop|mobile <carpeta-con-audio>         # scroll, plantillas, editor de trayectoria
 python3 tests/analysis/spatial_check.py <salida>/export.wav            # mide el movimiento L/R en el WAV
 ```
 
@@ -46,11 +47,12 @@ src/
     impulse.ts          respuesta al impulso para la reverb por convolución
     importer.ts         validación, decodificación, guardado del original, formas de onda (Web Worker)
     presets.ts          biblioteca de 20 presets
+    templates.ts        plantillas de pista (efectos + posición + movimientos + mezcla), integradas y del usuario
     wav.ts              codificador WAV 16 (dither TPDF) / 24 / 32-float
   workers/              encode.worker (WAV/MP3 con lamejs), peaks.worker (formas de onda)
-  storage/db.ts         IndexedDB: proyectos, archivos originales, presets del usuario
+  storage/db.ts         IndexedDB: proyectos, archivos originales, presets y plantillas del usuario
   state/store.ts        estado (zustand), historial deshacer/rehacer (150 pasos), guardado automático
-  ui/                   Dashboard, NewProject/Importer, Studio, Timeline, Inspector, SpatialView, ExportDialog, Library, ProjectsView, SettingsView, Tutorial
+  ui/                   Dashboard, NewProject/Importer, Studio, Timeline, Inspector, Trajectory (editor sencillo de keyframes), Templates, SpatialView, ExportDialog, Library, ProjectsView, SettingsView, Tutorial
 ```
 
 ### Cadena por pista
@@ -72,6 +74,15 @@ El 16.º tipo, *movimiento personalizado*, se dibuja con keyframes de azimut/ele
 
 ### El visualizador es el motor
 `SpatialView` lee `positionX/Y/Z` del PannerNode (y `pan` del StereoPannerNode) de cada pista en cada fotograma. Las trayectorias dibujadas se calculan con `evalTrack`, la misma función que programa el audio y la exportación.
+
+## Edición sencilla de keyframes (pestaña «Trayectoria»)
+Coloca el cursor en un momento, arrastra la fuente alrededor de la cabeza (o pulsa una dirección: Frente, Derecha, Atrás-izq…) y se crea un keyframe con azimut, elevación y distancia a la vez. Entre keyframes la fuente viaja por el camino más corto. «Grabar movimiento en vivo» reproduce la canción y guarda la trayectoria mientras mueves la fuente con el dedo o el ratón. Los carriles de la línea de tiempo siguen disponibles para la edición avanzada.
+
+## Plantillas
+En *Efectos → Plantillas* se guarda la configuración de una pista (efectos y, opcionalmente, posición, movimientos y volumen/paneo) para aplicarla a otra pista o a todas, en cualquier proyecto.
+
+## Móvil
+En pantallas de hasta 1000 px el estudio se organiza en pestañas (Pistas / Ajustes de pista / Visualizador) y la barra superior se reparte en dos filas.
 
 ## Almacenamiento
 Todo es local (IndexedDB del navegador): nada se sube a ningún servidor. Los archivos originales se guardan sin modificar; el proyecto guarda referencias a ellos. Límites: cuota del navegador (ver *Configuración → Almacenamiento*), el navegador puede borrar datos si falta espacio salvo que se conceda almacenamiento persistente, y el audio decodificado ocupa RAM (~23 MB/min por pista estéreo a 48 kHz).

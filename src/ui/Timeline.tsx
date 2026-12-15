@@ -7,10 +7,9 @@ import { MOTION_INFO, makeParams } from '../engine/motion';
 import { onPeaks, peaksCache } from '../engine/importer';
 import type { AutoPoint, CurveType, LaneParam, MotionClip, Project, Track } from '../types';
 import { clamp, fmtTime, uid } from '../util';
-import { confirmDialog, fitCanvas, Icon, useSize } from './common';
+import { confirmDialog, fitCanvas, Icon, useMedia, useSize } from './common';
 import { transport, useRaf } from './transport';
 
-const HEADER_W = 232;
 const LANE_H = 86;
 const REGION_BAR = 15;
 const CLIP_BAND = 18;
@@ -41,6 +40,8 @@ export const LANE_ORDER: LaneParam[] = ['azimuth', 'elevation', 'distance', 'vol
 export function Timeline() {
   const project = useStore((s) => s.project)!;
   const openLanes = useStore((s) => s.openLanes);
+  const narrow = useMedia('(max-width: 1000px)');
+  const HEADER_W = narrow ? 150 : 232;
   const [view, setView] = useState<ViewState>({ pps: 40, scrollX: 0, trackH: 96, snap: true });
   const [lanesRef, lanesSize] = useSize<HTMLDivElement>();
   const playheadRef = useRef<HTMLDivElement>(null);
@@ -150,7 +151,7 @@ export function Timeline() {
           <input type="checkbox" checked={view.snap} onChange={(e) => setView((v) => ({ ...v, snap: e.target.checked }))} /> Ajuste a cuadrícula
         </label>
         <div className="grow" />
-        <span className="dim" style={{ fontSize: 11 }}>
+        <span className="dim hint" style={{ fontSize: 11 }}>
           Arrastra la barra de la región para moverla · Banda inferior: clips de movimiento
         </span>
       </div>
@@ -173,7 +174,7 @@ export function Timeline() {
         <div className="tl-scrollv" onWheel={onWheel}>
           <div className="tl-headers" style={{ width: HEADER_W }}>
             {project.tracks.map((t, i) => (
-              <TrackHeaderBlock key={t.id} track={t} index={i} height={view.trackH} lane={openLanes[t.id] ?? null} />
+              <TrackHeaderBlock key={t.id} track={t} index={i} height={view.trackH} lane={openLanes[t.id] ?? null} compact={narrow} />
             ))}
             {project.tracks.length === 0 && <div className="dim" style={{ padding: 16 }}>Sin pistas. Usa «Importar pistas».</div>}
           </div>
@@ -305,7 +306,7 @@ function HScroll({ view, setView, width, total }: { view: ViewState; setView: Re
 // ── Cabecera de pista ───────────────────────────────────────
 let dragTrackId: string | null = null;
 
-function TrackHeaderBlock({ track, index, height, lane }: { track: Track; index: number; height: number; lane: LaneParam | null }) {
+function TrackHeaderBlock({ track, index, height, lane, compact }: { track: Track; index: number; height: number; lane: LaneParam | null; compact: boolean }) {
   const update = useStore((s) => s.update);
   const selected = useStore((s) => s.selectedTrackId === track.id);
   const select = useStore((s) => s.select);
@@ -368,13 +369,13 @@ function TrackHeaderBlock({ track, index, height, lane }: { track: Track; index:
         <div className="colorbar" style={{ background: track.color }} />
         <div className="row" style={{ gap: 4 }}>
           <span className="grip" data-tip="Arrastra para reordenar">⋮⋮</span>
-          <input type="color" className="swatch" style={{ width: 16, height: 16 }} value={track.color} onChange={(e) => set((t) => void (t.color = e.target.value), 'color' + track.id)} data-tip="Color de la pista" onClick={(e) => e.stopPropagation()} />
+          <input type="color" className="swatch" style={{ width: 16, height: 16 }} value={track.color} onChange={(e) => set((t) => void (t.color = e.target.value), 'color' + track.id)} data-tip="Color de la pista" onClick={(e) => (e.stopPropagation(), select({ selectedTrackId: track.id }))} />
           <input className="tname grow" value={track.name} onChange={(e) => set((t) => void (t.name = e.target.value), 'name' + track.id)} onKeyDown={(e) => e.stopPropagation()} aria-label="Nombre de la pista" />
           <button className="iconbtn" style={{ width: 22, height: 22 }} onClick={(e) => (e.stopPropagation(), remove())} data-tip="Eliminar pista" aria-label="Eliminar pista">
             <Icon.trash />
           </button>
         </div>
-        <div className="row" style={{ gap: 4 }}>
+        <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
           <button className={`toggle m ${track.mute ? 'on' : ''}`} onClick={(e) => (e.stopPropagation(), set((t) => void (t.mute = !t.mute)))} data-tip="Mute: silenciar pista (M)">
             M
           </button>
@@ -404,7 +405,7 @@ function TrackHeaderBlock({ track, index, height, lane }: { track: Track; index:
             ))}
           </select>
         </div>
-        {height >= 88 && (
+        {height >= 88 && !compact && (
           <div className="grid2" style={{ gap: 8 }} onClick={(e) => e.stopPropagation()}>
             <label className="mini" data-tip="Volumen del fader (doble clic: 0 dB)">
               <span>Vol</span>
@@ -519,6 +520,21 @@ function TrackCanvas({ track, project, view, width, snapT }: { track: Track; pro
       } else {
         g.fillStyle = '#5b6077';
         g.fillText('Calculando forma de onda…', Math.max(x0, 0) + 8, mid);
+      }
+      // marcas de keyframes de posición (rombos sobre la barra de la región)
+      const kts = new Set<number>();
+      for (const l of ['azimuth', 'elevation', 'distance'] as const) for (const pt of track.lanes[l].points) kts.add(Math.round(pt.t * 1000) / 1000);
+      g.fillStyle = '#fff';
+      for (const kt of kts) {
+        const kx = (kt - view.scrollX) * view.pps;
+        if (kx < -5 || kx > width + 5) continue;
+        g.beginPath();
+        g.moveTo(kx, top + 2);
+        g.lineTo(kx + 4.5, top + 7.5);
+        g.lineTo(kx, top + 13);
+        g.lineTo(kx - 4.5, top + 7.5);
+        g.closePath();
+        g.fill();
       }
       g.globalAlpha = 1;
     }
@@ -923,7 +939,7 @@ function LaneCanvas(props: {
     <div style={{ position: 'relative' }}>
       <canvas
         ref={ref}
-        className="lanecanvas trackrow"
+        className="lanecanvas trackrow keys"
         style={{ height: H }}
         onPointerDown={onDown}
         onDoubleClick={onDouble}
@@ -953,7 +969,7 @@ function PointMenu({ menu, onClose }: { menu: { x: number; y: number; trackId: s
       if (tr) tr.lanes[menu.lane].points = fn(tr.lanes[menu.lane].points);
     });
   return (
-    <div className="card" style={{ position: 'fixed', left: menu.x, top: menu.y, padding: 6, zIndex: 60, minWidth: 170 }} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="card" style={{ position: 'fixed', left: Math.min(menu.x, window.innerWidth - 190), top: Math.min(menu.y, window.innerHeight - 260), padding: 6, zIndex: 60, minWidth: 170 }} onMouseDown={(e) => e.stopPropagation()}>
       <div className="dim" style={{ padding: '4px 8px', fontSize: 11 }}>Curva hasta el siguiente punto</div>
       {CURVES.map((c) => (
         <button

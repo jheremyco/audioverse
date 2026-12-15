@@ -8,28 +8,32 @@ import { db } from '../storage/db';
 import type { AutoPoint, MotionClip, MotionType, Project, RenderMode, Track } from '../types';
 import { clamp, fmtTime, uid } from '../util';
 import { fitCanvas, Help, Icon, Param, Switch, confirmDialog } from './common';
+import { TemplatesSection } from './Templates';
+import { TrajectoryPanel } from './Trajectory';
 
-type Tab = 'track' | 'motion' | 'fx' | 'project';
+type Tab = 'track' | 'traj' | 'motion' | 'fx' | 'project';
 
-export function Inspector() {
+export function Inspector({ className = '' }: { className?: string }) {
   const [tab, setTab] = useState<Tab>('track');
   const track = useStore(selectedTrack);
   const selectedClipId = useStore((s) => s.selectedClipId);
+  const project = useStore((s) => s.project);
   useEffect(() => {
     if (selectedClipId) setTab('motion');
   }, [selectedClipId]);
   return (
-    <aside className="inspector" data-testid="inspector">
+    <aside className={`inspector ${className}`} data-testid="inspector">
       <div className="insp-tabs">
         {(
           [
             ['track', 'Pista'],
+            ['traj', 'Trayectoria'],
             ['motion', 'Movimiento'],
             ['fx', 'Efectos'],
             ['project', 'Proyecto'],
           ] as [Tab, string][]
         ).map(([k, l]) => (
-          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`tab-${k}`}>
             {l}
           </button>
         ))}
@@ -41,6 +45,8 @@ export function Inspector() {
           <div className="empty">Selecciona una pista en el editor para ver sus controles.</div>
         ) : tab === 'track' ? (
           <TrackPanel track={track} />
+        ) : tab === 'traj' && project ? (
+          <TrajectoryPanel track={track} project={project} />
         ) : tab === 'motion' ? (
           <MotionPanel track={track} />
         ) : (
@@ -509,6 +515,7 @@ function FxPanel({ track }: { track: Track }) {
           Restablecer
         </button>
       </div>
+      <TemplatesSection track={track} />
       <div className="insp-section">
         <header>Ganancia de entrada</header>
         <div className="body">

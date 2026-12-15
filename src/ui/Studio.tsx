@@ -5,7 +5,7 @@ import { projectDuration } from '../engine/evaluate';
 import { sortPoints } from '../engine/automation';
 import { makeTrack } from '../state/defaults';
 import { fmtTime, uid } from '../util';
-import { Icon, Modal } from './common';
+import { Icon, Modal, useMedia } from './common';
 import { Timeline } from './Timeline';
 import { Inspector } from './Inspector';
 import { SpatialView } from './SpatialView';
@@ -24,6 +24,15 @@ export function Studio() {
   const clockRef = useRef<HTMLDivElement>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [showBottom, setShowBottom] = useState(true);
+  const narrow = useMedia('(max-width: 1000px)');
+  const [mtab, setMtab] = useState<'edit' | 'insp' | 'viz'>('edit');
+  const openLanes = useStore((s) => s.openLanes);
+  // en móvil, abrir un carril de automatización lleva a la vista de pistas
+  const lanesKey = JSON.stringify(openLanes);
+  useEffect(() => {
+    if (narrow) setMtab('edit');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lanesKey]);
   const st = useStore.getState;
 
   useRaf(() => {
@@ -147,7 +156,7 @@ export function Studio() {
           data-tip="Comparar A/B: alterna entre el audio ORIGINAL (sin efectos ni espacialización) y el PROCESADO, sin cortar la reproducción (tecla B)"
           data-testid="ab"
         >
-          <Icon.headphones /> {bypass ? 'A · Original' : 'B · Procesado'}
+          <Icon.headphones /> <span className="bt">{bypass ? 'A · Original' : 'B · Procesado'}</span>{narrow ? (bypass ? 'A' : 'B') : ''}
         </button>
         <div className="grow" />
         <button className="iconbtn" onClick={() => st().undo()} disabled={!past} data-tip="Deshacer (Ctrl+Z)" aria-label="Deshacer">
@@ -157,30 +166,64 @@ export function Studio() {
           <Icon.redo />
         </button>
         <button className="btn sm" onClick={() => void st().save().then(() => st().toast('Proyecto guardado.', 'success'))} data-tip="Guardar (Ctrl+S). El guardado automático está activo.">
-          <Icon.save /> {saveState === 'saved' ? 'Guardado' : saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'Error' : 'Guardar'}
+          <Icon.save /> <span className="bt">{saveState === 'saved' ? 'Guardado' : saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'Error' : 'Guardar'}</span>
         </button>
         <button className="btn sm" onClick={() => setImportOpen(true)} data-tip="Añadir más pistas al proyecto">
-          <Icon.upload /> Importar pistas
+          <Icon.upload /> <span className="bt">Importar pistas</span>
         </button>
-        <button className="btn sm" onClick={() => setShowBottom((v) => !v)} data-tip="Mostrar/ocultar visualizador y medidores">
-          <Icon.orbit /> Visualizador
-        </button>
+        {!narrow && (
+          <button className="btn sm" onClick={() => setShowBottom((v) => !v)} data-tip="Mostrar/ocultar visualizador y medidores">
+            <Icon.orbit /> Visualizador
+          </button>
+        )}
         <button className="btn primary sm" onClick={() => st().setExportOpen(true)} disabled={!project.tracks.length} data-tip="Exportar mezcla (Ctrl+E)" data-testid="open-export">
-          <Icon.download /> Exportar
+          <Icon.download /> <span className="bt">Exportar</span>
         </button>
       </div>
-      <div className="studio-body">
-        <div className={`studio-left ${showBottom ? '' : 'nobottom'}`}>
-          <Timeline />
-          {showBottom && (
-            <div className="bottom">
+      {narrow && (
+        <div className="mtabs" role="tablist">
+          {(
+            [
+              ['edit', 'Pistas'],
+              ['insp', 'Ajustes de pista'],
+              ['viz', 'Visualizador'],
+            ] as const
+          ).map(([k, l]) => (
+            <button key={k} className={mtab === k ? 'on' : ''} onClick={() => setMtab(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
+      {narrow ? (
+        <div className="studio-body">
+          {mtab === 'edit' && (
+            <div className="studio-left on">
+              <Timeline />
+            </div>
+          )}
+          {mtab === 'viz' && (
+            <div className="bottom on">
               <SpatialView project={project} />
               <Meters />
             </div>
           )}
+          {mtab === 'insp' && <Inspector className="on" />}
         </div>
-        <Inspector />
-      </div>
+      ) : (
+        <div className="studio-body">
+          <div className={`studio-left ${showBottom ? '' : 'nobottom'}`}>
+            <Timeline />
+            {showBottom && (
+              <div className="bottom">
+                <SpatialView project={project} />
+                <Meters />
+              </div>
+            )}
+          </div>
+          <Inspector />
+        </div>
+      )}
       {exportOpen && <ExportDialog onClose={() => st().setExportOpen(false)} />}
       {importOpen && <ImportModal onClose={() => setImportOpen(false)} />}
     </div>

@@ -224,3 +224,15 @@ export function Logo({ size = 38 }: { size?: number }) {
     </svg>
   );
 }
+
+/** Hook: coincide con una media query (se actualiza al redimensionar). */
+export function useMedia(q: string) {
+  const [m, setM] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const f = () => setM(mq.matches);
+    mq.addEventListener('change', f);
+    return () => mq.removeEventListener('change', f);
+  }, [q]);
+  return m;
+}

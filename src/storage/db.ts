@@ -1,5 +1,6 @@
 import type { Project, ProjectSummary } from '../types';
 import type { Preset } from '../engine/presets';
+import type { TrackTemplate } from '../engine/templates';
 import { projectDuration } from '../engine/evaluate';
 
 /**
@@ -9,7 +10,7 @@ import { projectDuration } from '../engine/evaluate';
  * - presets:  presets de movimiento del usuario
  */
 const DB_NAME = 'audioverse';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // v2: almacén de plantillas de pista
 
 export interface StoredFile {
   id: string;
@@ -31,8 +32,14 @@ function open(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('presets')) db.createObjectStore('presets', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('templates')) db.createObjectStore('templates', { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const d = req.result;
+      d.onversionchange = () => d.close(); // deja actualizar la base de datos a otra pestaña
+      resolve(d);
+    };
+    req.onblocked = () => reject(new Error('Cierra las otras pestañas de AUDIOVERSE para actualizar el almacenamiento.'));
     req.onerror = () => reject(new Error('No se pudo abrir el almacenamiento local (IndexedDB). ¿Modo privado del navegador?'));
   });
   return dbp;
@@ -71,6 +78,9 @@ export const db = {
   savePreset: (p: Preset) => tx('presets', 'readwrite', (s) => s.put(p)),
   deletePreset: (id: string) => tx('presets', 'readwrite', (s) => s.delete(id)),
   allPresets: () => tx<Preset[]>('presets', 'readonly', (s) => s.getAll()),
+  saveTemplate: (t: TrackTemplate) => tx('templates', 'readwrite', (s) => s.put(t)),
+  deleteTemplate: (id: string) => tx('templates', 'readwrite', (s) => s.delete(id)),
+  allTemplates: () => tx<TrackTemplate[]>('templates', 'readonly', (s) => s.getAll()),
 };
 
 export function summarize(p: Project): ProjectSummary {
